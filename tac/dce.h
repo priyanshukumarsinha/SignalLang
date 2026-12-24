@@ -2,20 +2,19 @@
 #define DCE_H
 
 #include "tac.h"
-#include "../symbolTable/symbolTable.h"
+#include <string>
 #include <vector>
 
 /*
  * DeadCodeEliminator
- *  - Performs a backward liveness pass on linear TAC (no control flow).
- *  - Preserves instructions that define symbols which are live (either
- *    used later in program, or marked used externally via symbol table).
- *  - Side-effect free assumption: LOAD_CONST, ASSIGN, ADD/SUB/MUL/DIV are pure.
+ *  - Walks the steps from last to first, remembering which names are still needed.
+ *  - A step stays only if the name it sets is needed later.
+ *  - There are no jumps in the language, so one walk is enough.
  */
 class DeadCodeEliminator {
 public:
-    // Run DCE in-place on tac. Uses symbol table to initialize live set for named variables.
-    static void eliminate(std::vector<TacInst> &tac, const SymbolTable &sym);
+    // outputs: the variables whose last value is the result of the program
+    static void eliminate(std::vector<TacInst> &tac, const std::vector<std::string> &outputs);
 };
 
 #endif // DCE_H

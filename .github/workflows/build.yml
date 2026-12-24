@@ -1,0 +1,53 @@
+name: Build and test
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: ubuntu-latest, name: signallang-linux }
+          - { system: macos-latest, name: signallang-mac }
+          - { system: windows-latest, name: signallang-windows.exe }
+    runs-on: ${{ matrix.system }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=g++ ${{ runner.os == 'Windows' && '-G Ninja' || '' }} ${{ runner.os != 'macOS' && '-DCMAKE_EXE_LINKER_FLAGS=-static' || '' }}
+          cmake --build build
+          cp build/signallang* ${{ matrix.name }}
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.name }}
+
+  # Pushing a tag such as v1.0 puts the three programs on the Releases page
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" signallang-* --repo "$GITHUB_REPOSITORY" --title "SignalLang $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -17,7 +17,7 @@
  *   statement   := IDENT ASSIGN expression SEMICOLON
  *   expression  := term ( (PLUS|MINUS) term )*
  *   term        := factor ( (STAR|SLASH) factor )*
- *   factor      := IDENT | FLOAT_LIT
+ *   factor      := IDENT | FLOAT_LIT | '-' factor | '(' expression ')'
  *
  * The parser uses a streaming lexer (getNextToken) and interacts with the symbol table:
  *  - Right-hand IDENT usage: sym->markUsed(name)
@@ -42,6 +42,7 @@ private:
 
     // current lookahead token
     Token cur;
+    int depth; // how many brackets and minus signs we are inside
 
     // helpers
     Token nextToken();              // adv -> returns next token (consumes)
@@ -54,6 +55,7 @@ private:
     bool parseExpression();   // returns true if parsed an expression (we don't create AST here)
     bool parseTerm();
     bool parseFactor();
+    bool parseNested(bool isBracket);
 
     // reporting helpers
     void syntaxError(const std::string &msg, const Token &t);

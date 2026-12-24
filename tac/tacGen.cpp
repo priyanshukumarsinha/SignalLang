@@ -21,22 +21,25 @@ string TACGenerator::newTemp() {
         string t = freeTemps.top(); freeTemps.pop();
         return t;
     }
-    string t = "t" + to_string(tempCounter++);
+    // '$' cannot start a variable. With names such as t0, a variable called "temp"
+    // was taken for a temporary and overwritten
+    string t = "$" + to_string(tempCounter++);
     return t;
+}
+
+void TACGenerator::freeTemp(const string &name) {
+    if (isTemp(name)) freeTemps.push(name);
 }
 
 /* emit helpers */
 void TACGenerator::emitLoadConst(vector<TacInst> &out, const string &dest, const string &literal) {
-    TacInst i; i.op = TACOp::LOAD_CONST; i.dest = dest; i.arg1Literal = literal;
-    out.push_back(i);
+    out.push_back({ TACOp::LOAD_CONST, dest, literal, "" });
 }
 void TACGenerator::emitBinary(vector<TacInst> &out, TACOp op, const string &dest, const string &a, const string &b) {
-    TacInst i; i.op = op; i.dest = dest; i.arg1 = a; i.arg2 = b;
-    out.push_back(i);
+    out.push_back({ op, dest, a, b });
 }
 void TACGenerator::emitAssign(vector<TacInst> &out, const string &dest, const string &src) {
-    TacInst i; i.op = TACOp::ASSIGN; i.dest = dest; i.arg1 = src;
-    out.push_back(i);
+    out.push_back({ TACOp::ASSIGN, dest, src, "" });
 }
 
 /* parse program */
@@ -104,9 +107,7 @@ bool TACGenerator::parseStatement(vector<TacInst> &out) {
     // emit assign: if rhsName is a temp or variable or literal-holder
     // if rhsName looks like a literal indicator we should have produced a temp with LOAD_CONST.
     emitAssign(out, lhs, rhsName);
-
-    // mark lhs used (assignment counts)
-    sym->markUsed(lhs);
+    freeTemp(rhsName);
     return true;
 }
 
@@ -128,9 +129,9 @@ bool TACGenerator::parseExpression(vector<TacInst> &out, string &result) {
         // emit op
         if (op == TokenKind::PLUS) emitBinary(out, TACOp::ADD, dest, left, right);
         else emitBinary(out, TACOp::SUB, dest, left, right);
-        // release temps (if left/right were temps we can push them back)
-        if (left.size()>0 && left[0]=='t') freeTemps.push(left);
-        if (right.size()>0 && right[0]=='t') freeTemps.push(right);
+        // both values have been read, so their temporary names can be used again
+        freeTemp(left);
+        freeTemp(right);
         left = dest;
     }
     result = left;
@@ -153,15 +154,15 @@ bool TACGenerator::parseTerm(vector<TacInst> &out, string &result) {
         string dest = newTemp();
         if (op == TokenKind::STAR) emitBinary(out, TACOp::MUL, dest, left, right);
         else emitBinary(out, TACOp::DIV, dest, left, right);
-        if (left.size()>0 && left[0]=='t') freeTemps.push(left);
-        if (right.size()>0 && right[0]=='t') freeTemps.push(right);
+        freeTemp(left);
+        freeTemp(right);
         left = dest;
     }
     result = left;
     return true;
 }
 
-/* factor := IDENT | FLOAT_LIT
+/* factor := IDENT | FLOAT_LIT | '-' factor | '(' expression ')'
    - For FLOAT_LIT: create a temp and LOAD_CONST literal into it and return temp name
    - For IDENT: just return the identifier name (and markUsed)
 */
@@ -180,6 +181,29 @@ bool TACGenerator::parseFactor(vector<TacInst> &out, string &result) {
         nextToken();
         result = dest;
         return true;
+    } else if (cur.kind == TokenKind::MINUS) {
+        nextToken();
+        if (cur.kind == TokenKind::FLOAT_LIT) {
+            result = newTemp();
+            emitLoadConst(out, result, "-" + cur.lexeme);
+            nextToken();
+            return true;
+        }
+        // -x is the same as -1 * x
+        string value;
+        if (!parseFactor(out, value)) return false;
+        string minusOne = newTemp();
+        emitLoadConst(out, minusOne, "-1");
+        result = newTemp();
+        emitBinary(out, TACOp::MUL, result, minusOne, value);
+        freeTemp(minusOne);
+        freeTemp(value);
+        return true;
+    } else if (cur.kind == TokenKind::LPAREN) {
+        nextToken();
+        if (!parseExpression(out, result) || cur.kind != TokenKind::RPAREN) return false;
+        nextToken();
+        return true;
     } else {
         if (err) err->reportError(ErrorPhase::SYNTAX, "Expected identifier or float literal", cur.line, cur.column);
         return false;
@@ -188,7 +212,7 @@ bool TACGenerator::parseFactor(vector<TacInst> &out, string &result) {
 
 void TACGenerator::print(const vector<TacInst> &tac, ostream &out) {
     for (size_t i = 0; i < tac.size(); ++i) {
-        out << i << ":\t";
+        out << "  ";
         printTacLine(tac[i], out);
     }
 }

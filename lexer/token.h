@@ -15,6 +15,8 @@ enum class TokenKind{
     // assignment
     ASSIGN,
 
+    LPAREN, RPAREN,
+
     END_OF_FILE,
     UNKNOWN
 };
@@ -26,9 +28,9 @@ struct Token{
     int column;
     std::string lexeme;
 
-    Token() : kind(TokenKind::UNKNOWN), lexeme(), line(-1), column(-1) {}
+    Token() : kind(TokenKind::UNKNOWN), line(-1), column(-1) {}
     Token(TokenKind k, const std::string &lx, int l, int c)
-        : kind(k), lexeme(lx), line(l), column(c) {}
+        : kind(k), line(l), column(c), lexeme(lx) {}
 
 
 };

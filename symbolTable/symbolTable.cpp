@@ -136,7 +136,7 @@ void SymbolTable::markUsed(const std::string &name){
     else{
         // if not found
         // then reportError
-        errHandler->reportError(ErrorPhase::SEMANTIC, "Undeclared Identifier '" + name + "' used");
+        if(errHandler) errHandler->reportError(ErrorPhase::SEMANTIC, "Undeclared Identifier '" + name + "' used");
     
         // if the symbol is undeclared
         // reportError and create a dummy

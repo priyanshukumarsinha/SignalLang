@@ -1,58 +1,54 @@
 #ifndef TAC_H
 #define TAC_H
 
+#include <iostream>
 #include <string>
 #include <vector>
-#include <iostream>
 
 enum class TACOp {
-    LOAD_CONST, // dest = const (literal stored in arg1Literal)
+    LOAD_CONST, // dest = number
     ASSIGN,     // dest = arg1
-    ADD, SUB, MUL, DIV, // dest = arg1 op arg2
-    NOP
+    ADD, SUB, MUL, DIV // dest = arg1 op arg2
 };
+
+// An operand is a variable, a number, or a temporary name.
+// Temporary names start with '$', which no variable can, so the two never mix.
+inline bool isTemp(const std::string &operand) {
+    return !operand.empty() && operand[0] == '$';
+}
+inline bool isNumber(const std::string &operand) {
+    return !operand.empty() && (isdigit((unsigned char)operand[0]) || operand[0] == '.' || operand[0] == '-');
+}
 
 struct TacInst {
     TACOp op;
-    std::string dest;   // destination variable/temp
-    std::string arg1;   // operand 1 (var/temp)
-    std::string arg2;   // operand 2 (var/temp) if any
-    std::string arg1Literal; // used when op==LOAD_CONST (literal text)
+    std::string dest; // the name that is set
+    std::string arg1; // first operand. The number itself for LOAD_CONST
+    std::string arg2; // second operand, only for + - * /
 
-    TacInst() : op(TACOp::NOP) {}
+    // the names, not numbers, that this step needs
+    std::vector<std::string> reads() const {
+        std::vector<std::string> names;
+        if (!arg1.empty() && !isNumber(arg1)) names.push_back(arg1);
+        if (!arg2.empty() && !isNumber(arg2)) names.push_back(arg2);
+        return names;
+    }
 };
 
-static inline std::string opToString(TACOp op) {
+inline char opSymbol(TACOp op) {
     switch (op) {
-        case TACOp::LOAD_CONST: return "LOAD_CONST";
-        case TACOp::ASSIGN: return "ASSIGN";
-        case TACOp::ADD: return "ADD";
-        case TACOp::SUB: return "SUB";
-        case TACOp::MUL: return "MUL";
-        case TACOp::DIV: return "DIV";
-        default: return "NOP";
+        case TACOp::ADD: return '+';
+        case TACOp::SUB: return '-';
+        case TACOp::MUL: return '*';
+        case TACOp::DIV: return '/';
+        default: return '=';
     }
 }
 
-static inline void printTacLine(const TacInst &i, std::ostream &out = std::cout) {
-    switch (i.op) {
-        case TACOp::LOAD_CONST:
-            out << i.dest << " = " << i.arg1Literal << "\n";
-            break;
-        case TACOp::ASSIGN:
-            out << i.dest << " = " << i.arg1 << "\n";
-            break;
-        case TACOp::ADD:
-        case TACOp::SUB:
-        case TACOp::MUL:
-        case TACOp::DIV: {
-            std::string sym = (i.op==TACOp::ADD? "+" : i.op==TACOp::SUB ? "-" : i.op==TACOp::MUL ? "*" : "/");
-            out << i.dest << " = " << i.arg1 << " " << sym << " " << i.arg2 << "\n";
-            break;
-        }
-        default:
-            out << "// NOP\n";
-    }
+inline void printTacLine(const TacInst &i, std::ostream &out = std::cout) {
+    out << i.dest << " = " << i.arg1;
+    if (!i.arg2.empty()) out << " " << opSymbol(i.op) << " " << i.arg2;
+    out << "\n";
 }
 
 #endif // TAC_H

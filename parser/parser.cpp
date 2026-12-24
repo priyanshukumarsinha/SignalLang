@@ -1,10 +1,13 @@
 #include "parser.h"
+#include <cmath>
+#include <cstdlib>
 #include <iostream>
+#include <map>
 
 using namespace std;
 
 Parser::Parser(Lexer *lexer_, SymbolTable *sym_, ErrorHandler *err_)
-    : lexer(lexer_), sym(sym_), err(err_) {
+    : lexer(lexer_), sym(sym_), err(err_), depth(0) {
     // initialize lookahead
     cur = lexer->getNextToken();
 }
@@ -14,6 +17,10 @@ Token Parser::nextToken() {
     Token old = cur;
     cur = lexer->getNextToken();
     return old;
+}
+
+static string describe(const Token &t) {
+    return t.kind == TokenKind::END_OF_FILE ? "the end of the file" : "'" + t.lexeme + "'";
 }
 
 void Parser::advance() {
@@ -34,7 +41,8 @@ bool Parser::expect(TokenKind k) {
         return true;
     }
     // report syntax error
-    syntaxError(string("Expected token '") + to_string((int)k) + "' but found '" + cur.lexeme + "'", cur);
+    static const map<TokenKind, string> names = { {TokenKind::ASSIGN, "'='"}, {TokenKind::SEMICOLON, "';'"}, {TokenKind::RPAREN, "')'"} };
+    syntaxError("expected " + names.at(k) + ", got " + describe(cur), cur);
     return false;
 }
 
@@ -72,7 +80,7 @@ bool Parser::parse() {
 bool Parser::parseStatement() {
     // require IDENT
     if (cur.kind != TokenKind::IDENT) {
-        syntaxError("Statement must start with identifier (assignment).", cur);
+        syntaxError("expected a variable name at the start of a statement, got " + describe(cur), cur);
         return false;
     }
 
@@ -86,7 +94,6 @@ bool Parser::parseStatement() {
 
     // parse expression
     if (!parseExpression()) {
-        syntaxError("Invalid expression on right side of assignment.", cur);
         return false;
     }
 
@@ -117,9 +124,6 @@ bool Parser::parseStatement() {
         sym->insert(e);
     }
 
-    // Mark LHS as used (assignment counts as usage)
-    sym->markUsed(lhsName);
-
     return true;
 }
 
@@ -132,7 +136,6 @@ bool Parser::parseExpression() {
         // consume operator
         advance();
         if (!parseTerm()) {
-            syntaxError("Missing term after operator", cur);
             return false;
         }
     }
@@ -147,7 +150,6 @@ bool Parser::parseTerm() {
     while (cur.kind == TokenKind::STAR || cur.kind == TokenKind::SLASH) {
         advance();
         if (!parseFactor()) {
-            syntaxError("Missing factor after operator", cur);
             return false;
         }
     }
@@ -155,23 +157,42 @@ bool Parser::parseTerm() {
 }
 
 /* ---------------- factor parsing ----------------
-   factor := IDENT | FLOAT_LIT
+   factor := IDENT | FLOAT_LIT | '-' factor | '(' expression ')'
 */
 bool Parser::parseFactor() {
     if (cur.kind == TokenKind::IDENT) {
         // IDENT in expression -> mark used
         string name = cur.lexeme;
-        int useLine = cur.line;
         sym->markUsed(name);
         // consume
         advance();
         return true;
     } else if (cur.kind == TokenKind::FLOAT_LIT) {
         // numeric literal
+        if (!isfinite(strtod(cur.lexeme.c_str(), nullptr))) {
+            syntaxError("this number is too large", cur);
+            return false;
+        }
         advance();
         return true;
+    } else if (cur.kind == TokenKind::MINUS || cur.kind == TokenKind::LPAREN) {
+        return parseNested(cur.kind == TokenKind::LPAREN);
     } else {
-        syntaxError("Expected identifier or numeric literal in expression", cur);
+        syntaxError("expected a variable, a number or '(', got " + describe(cur), cur);
         return false;
     }
+}
+
+// Each bracket or minus sign calls the parser again, so a limit keeps
+// thousands of them from using up the memory of the program
+bool Parser::parseNested(bool isBracket) {
+    if (depth >= 200) {
+        syntaxError("too many brackets or minus signs inside each other", cur);
+        return false;
+    }
+    depth++;
+    advance();
+    bool ok = isBracket ? parseExpression() && expect(TokenKind::RPAREN) : parseFactor();
+    depth--;
+    return ok;
 }

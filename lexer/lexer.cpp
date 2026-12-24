@@ -29,8 +29,12 @@ char Lexer::get() {
 }
 
 void Lexer::skipWhitespace() {
-    while (!eof() && isspace(static_cast<unsigned char>(peek())))
-        get();
+    while (!eof()) {
+        if (isspace(static_cast<unsigned char>(peek()))) get();
+        // a '#' starts a comment, which lasts to the end of the line
+        else if (peek() == '#') while (!eof() && peek() != '\n') get();
+        else break;
+    }
 }
 
 /* ---------------- Small char classifiers ---------------- */
@@ -109,10 +113,14 @@ Token Lexer::lexOperatorOrSymbol() {
         case '*': return Token(TokenKind::STAR, "*", startLine, startCol);
         case '/': return Token(TokenKind::SLASH, "/", startLine, startCol);
         case '=': return Token(TokenKind::ASSIGN, "=", startLine, startCol);
+        case '(': return Token(TokenKind::LPAREN, "(", startLine, startCol);
+        case ')': return Token(TokenKind::RPAREN, ")", startLine, startCol);
         case ';': return Token(TokenKind::SEMICOLON, ";", startLine, startCol);
         default:
-            reportError(string("Unrecognized symbol '") + c + "'");
-            return Token(TokenKind::UNKNOWN, string(1, c), startLine, startCol);
+            // letters such as é take more than one byte, so keep the bytes together
+            string symbol(1, c);
+            while ((peek() & 0xC0) == 0x80) symbol += (*src)[idx++];
+            return Token(TokenKind::UNKNOWN, symbol, startLine, startCol);
     }
 }
 

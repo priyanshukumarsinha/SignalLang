@@ -16,11 +16,12 @@
  *  - Parses statements of the form: IDENT = expression ;
  *  - Expressions: term ((+|-) term)*
  *  - Term: factor ((*|/) factor)*
- *  - Factor: IDENT | FLOAT_LIT
+ *  - Factor: IDENT | FLOAT_LIT | '-' factor | '(' expression ')'
  *
  *  Emits three-address code into vector<TacInst>.
  *
  *  Minimizes temporaries by reusing freed temps (basic).
+ *  Every temporary is read exactly once.
  */
 class TACGenerator {
 public:
@@ -44,6 +45,7 @@ private:
     int tempCounter;
     std::stack<std::string> freeTemps;
     std::string newTemp();
+    void freeTemp(const std::string &name);
 
     // helpers
     Token nextToken();

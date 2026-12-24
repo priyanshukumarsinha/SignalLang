@@ -1,4 +1,5 @@
 #include "symbolTableTest.h"
+#include <cstdlib>
 
 // Run all test cases
 void SymbolTableTest::runAll() {
@@ -144,8 +145,10 @@ void SymbolTableTest::testDumpAndClear() {
 void SymbolTableTest::assertTrue(bool condition, const std::string& testName) {
     if (condition)
         std::cout << "[PASS] " << testName << "\n";
-    else
-        std::cout << "[FAIL] " << testName << "\n";
+    else {
+        std::cout << "[FAIL] " << testName << std::endl;
+        std::exit(1); // so that ctest and GitHub notice it
+    }
 }
 
 void SymbolTableTest::assertFalse(bool condition, const std::string& testName) {

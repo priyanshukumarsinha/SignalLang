@@ -25,9 +25,6 @@ void ErrorHandler::report(ErrorPhase p, Severity s, const std::string &message, 
 
     errors.push_back(err);
 
-    // print the error immediately
-    printSingle(err);
-    
     // if the error is not recoverable exit
     // for this to execute i.e for exiting
     // stopOnFatal should be ON
@@ -104,7 +101,8 @@ std::vector<CompilerError> ErrorHandler::getAll() const{
 
 void ErrorHandler::printSummary() const{
     if(errors.empty()){
-        cout << "No errors or warning \n";
+        cout << "No errors or warnings\n";
+        return;
     }
 
     cout << "=== Compiler Messages (" << errors.size() << ") ===\n";
@@ -145,6 +143,7 @@ string ErrorHandler::phaseToString(ErrorPhase p){
         case ErrorPhase::SYNTAX: return "Syntax Error";
         case ErrorPhase::LEXICAL: return "Lexical Error";
         case ErrorPhase::SEMANTIC: return "Semantic Error";
+        case ErrorPhase::GENERIC: return "Generic Error";
         case ErrorPhase::RUNTIME: return "Runtime Error";           
     }
     return "Generic Error";
@@ -180,4 +179,3 @@ std::string ErrorHandler::printSingle(const CompilerError &e) const{
 
     return oss.str();
 }
-
